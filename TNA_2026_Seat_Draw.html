@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T&A 송년회 자리 뽑기</title>
+<style>
+  :root {
+    color-scheme: light;
+    --green: #193d31;
+    --red: #96313a;
+    --paper: #fcf7ed;
+    --gold: #ddc99f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px 12px;
+    background: var(--paper);
+    color: var(--green);
+    font: 16px/1.45 system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  }
+  main {
+    max-width: 690px;
+    margin: auto;
+    padding: clamp(16px, 4vw, 32px);
+    border: 1px solid var(--gold);
+    border-radius: 24px;
+    text-align: center;
+  }
+  header p { margin: 0; color: var(--red); font-weight: 750; }
+  h1 { margin: 4px 0 18px; font-size: clamp(29px, 6vw, 42px); }
+  .draw { background: #fffdf8; border: 1px solid var(--gold); border-radius: 20px; padding: 16px 12px; }
+  #result { display: grid; min-height: 97px; align-content: center; margin: 0 0 12px; }
+  #number { font-size: clamp(40px, 12vw, 66px); font-weight: 800; line-height: 1.05; }
+  #table { margin-top: 6px; font-weight: 700; }
+  button { font: inherit; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; }
+  #draw {
+    padding: 12px 23px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--green);
+    color: #fff;
+    font-weight: 800;
+    min-width: min(210px, 100%);
+  }
+  #draw:disabled { opacity: .72; cursor: default; }
+  #remaining { margin: 0; font-size: .9rem; }
+  .controls { display: flex; justify-content: center; gap: 12px; align-items: center; margin-top: 8px; }
+  #reset {
+    border: 0;
+    background: transparent;
+    color: var(--red);
+    padding: 8px 4px;
+    font-size: .9rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  #reset:disabled { visibility: hidden; }
+  h2 { margin: 22px 0 10px; font-size: 1.2rem; }
+  #map { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+  .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 8px; border: 1px solid var(--gold); border-radius: 14px; }
+  .table { grid-column: 1 / -1; background: var(--green); color: #fff7e6; border-radius: 8px; padding: 6px; font-weight: 750; }
+  .seat { display: grid; place-items: center; min-height: 30px; background: white; border: 1px solid #e3d5ba; border-radius: 7px; font-weight: 700; }
+  .blank { background: transparent; color: #75654f; font-size: .78rem; }
+  .taken { background: #eee6d5; color: #655b4c; }
+  .latest { background: var(--red); border-color: var(--red); color: #fff; }
+  @media print {
+    body { padding: 0; }
+    main { border: none; }
+    .draw { display: none; }
+    .table { print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p>2026 T&amp;A 송년회</p>
+    <h1>자리 번호 뽑기</h1>
+  </header>
+  <section class="draw" aria-label="번호 뽑기">
+    <div id="result" role="status" aria-atomic="true">
+      <span id="number">🎲</span>
+      <span id="table">한 명씩 눌러 주세요</span>
+    </div>
+    <button id="draw" type="button">번호 뽑기</button>
+    <div class="controls">
+      <p id="remaining">남은 번호 15개</p>
+      <button id="reset" type="button" disabled>처음부터</button>
+    </div>
+  </section>
+  <h2>테이블 자리표</h2>
+  <div id="map"></div>
+</main>
+<script>
+  const seatCount = 15;
+  const storageKey = 'tna-2026-seat-draw-v1';
+  const allNumbers = Array.from({ length: seatCount }, (_, index) => index + 1);
+  const drawButton = document.querySelector('#draw');
+  const resetButton = document.querySelector('#reset');
+  const numberDisplay = document.querySelector('#number');
+  const tableDisplay = document.querySelector('#table');
+  const remainingDisplay = document.querySelector('#remaining');
+  const map = document.querySelector('#map');
+
+  function loadDraws() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      return Array.isArray(saved)
+        ? [...new Set(saved.filter(number => allNumbers.includes(number)))]
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  let drawn = loadDraws();
+  const seats = new Map();
+
+  for (let table = 1; table <= 4; table++) {
+    const layout = document.createElement('section');
+    layout.className = 'layout';
+    layout.setAttribute('aria-label', table + '번 테이블');
+
+    for (let slot = 0; slot < 4; slot++) {
+      if (slot === 2) {
+        const heading = document.createElement('div');
+        heading.className = 'table';
+        heading.textContent = '테이블 ' + table;
+        layout.append(heading);
+      }
+      const number = (table - 1) * 4 + slot + 1;
+      const seat = document.createElement('span');
+      seat.className = 'seat';
+      if (number <= seatCount) {
+        seat.textContent = number;
+        seats.set(number, seat);
+      } else {
+        seat.classList.add('blank');
+        seat.textContent = '빈자리';
+      }
+      layout.append(seat);
+    }
+    map.append(layout);
+  }
+
+  function render() {
+    const last = drawn.at(-1);
+    numberDisplay.textContent = last === undefined ? '🎲' : last + '번';
+    tableDisplay.textContent = last === undefined
+      ? '한 명씩 눌러 주세요'
+      : '테이블 ' + Math.ceil(last / 4);
+    remainingDisplay.textContent = '남은 번호 ' + (seatCount - drawn.length) + '개';
+    drawButton.disabled = drawn.length === seatCount;
+    drawButton.textContent = drawButton.disabled ? '자리 뽑기 완료' : '번호 뽑기';
+    resetButton.disabled = drawn.length === 0;
+
+    for (const [number, seat] of seats) {
+      const taken = drawn.includes(number);
+      seat.classList.toggle('taken', taken);
+      seat.classList.toggle('latest', number === last);
+      seat.setAttribute('aria-label', number + '번 자리' + (taken ? ' · 뽑힘' : ''));
+    }
+  }
+
+  function saveAndRender() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(drawn));
+    } catch {
+      // The current draw still works when browser storage is unavailable.
+    }
+    render();
+  }
+
+  drawButton.addEventListener('click', () => {
+    const available = allNumbers.filter(number => !drawn.includes(number));
+    if (available.length === 0) return;
+    const number = available[Math.floor(Math.random() * available.length)];
+    drawn.push(number);
+    saveAndRender();
+  });
+
+  resetButton.addEventListener('click', () => {
+    if (!window.confirm('뽑은 번호를 모두 지우고 다시 시작할까요?')) return;
+    drawn = [];
+    saveAndRender();
+    drawButton.focus();
+  });
+
+  render();
+</script>
+</body>
+</html>
